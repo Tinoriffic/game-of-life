@@ -150,8 +150,9 @@ const HabitRow = ({ habit, done, weekly = false, scheduledToday = true, backfill
                 </button>
             )}
             {isProgram && (
-                <button className="detail-button" onClick={goLog} aria-label={`Log workout: ${habit.name}`}>
-                    🏋️
+                <button className="detail-button" onClick={goLog}
+                    aria-label={`${done && !backfillDate ? 'View or edit' : 'Log'} workout: ${habit.name}`}>
+                    {done && !backfillDate ? '✎' : '🏋️'}
                 </button>
             )}
         </div>

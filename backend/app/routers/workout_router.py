@@ -4,6 +4,7 @@ from ..schemas import workout_schema
 from ..models import workout_model
 from ..crud import workout_crud, user_crud
 from ..dependencies import get_db
+from ..auth import auth_utils
 from typing import List, Dict, Tuple, Optional
 import logging
 from datetime import datetime
@@ -12,6 +13,10 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 # Workout Endpoints
+
+def require_workout_owner(user_id: int, current_user=Depends(auth_utils.get_current_user)):
+    if current_user.id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
 # Create a workout program
 @router.post("/users/{user_id}/workout-programs", response_model=workout_schema.WorkoutProgram)
@@ -113,22 +118,25 @@ def read_workout_program_details(program_id: int, db: Session = Depends(get_db))
     return program_details
 
 # Per-exercise top-set weight + estimated 1RM over time, and recent sessions
-@router.get("/users/{user_id}/strength-progression")
+@router.get("/users/{user_id}/strength-progression", dependencies=[Depends(require_workout_owner)])
 def read_strength_progression(user_id: int, db: Session = Depends(get_db)):
     return workout_crud.get_strength_progression(db, user_id)
 
 # Last performed sets per program-exercise (in-logger "what did I lift last time?")
-@router.get("/users/{user_id}/workout-programs/{program_id}/last-performance")
+@router.get("/users/{user_id}/workout-programs/{program_id}/last-performance",
+            dependencies=[Depends(require_workout_owner)])
 def read_last_performance(user_id: int, program_id: int, db: Session = Depends(get_db)):
     return workout_crud.get_last_performance(db, user_id, program_id)
 
 # Logger open context: suggested next day in the cycle + last session summary
-@router.get("/users/{user_id}/workout-programs/{program_id}/session-context")
+@router.get("/users/{user_id}/workout-programs/{program_id}/session-context",
+            dependencies=[Depends(require_workout_owner)])
 def read_session_context(user_id: int, program_id: int, db: Session = Depends(get_db)):
     return workout_crud.get_session_context(db, user_id, program_id)
 
 # Log a workout session entry
-@router.post("/users/{user_id}/workout-sessions", response_model=workout_schema.WorkoutSession)
+@router.post("/users/{user_id}/workout-sessions", response_model=workout_schema.WorkoutSession,
+             dependencies=[Depends(require_workout_owner)])
 def log_workout_session(user_id: int, session_data: workout_schema.WorkoutSessionCreate, db: Session = Depends(get_db)):
     logger.info(f"Received workout session data: {session_data.model_dump()}")
     try:
@@ -144,7 +152,22 @@ def log_workout_session(user_id: int, session_data: workout_schema.WorkoutSessio
         logger.debug(f"Session data: {session_data.model_dump()}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
 
-@router.get("/users/{user_id}/workout-sessions", response_model=List[workout_schema.WorkoutSession])
+@router.put("/users/{user_id}/workout-sessions/{session_id}", response_model=workout_schema.WorkoutSession,
+            dependencies=[Depends(require_workout_owner)])
+def update_workout_session(user_id: int, session_id: int, data: workout_schema.WorkoutSessionUpdate,
+                           db: Session = Depends(get_db)):
+    try:
+        session = workout_crud.update_workout_session(db, user_id, session_id, data)
+    except workout_crud.WorkoutEditConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    if not session:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workout session not found")
+    return session
+
+@router.get("/users/{user_id}/workout-sessions", response_model=List[workout_schema.WorkoutSession],
+            dependencies=[Depends(require_workout_owner)])
 def get_user_workout_sessions(user_id: int, start_date: datetime = None, end_date: datetime = None, db: Session = Depends(get_db)):
     try:
         return workout_crud.get_workout_sessions(db, user_id, start_date, end_date)
@@ -215,4 +238,3 @@ def delete_all_workout_data(db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
-    

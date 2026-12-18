@@ -57,7 +57,7 @@ class WorkoutSession(Base):
     admin_user = relationship('User', foreign_keys=[admin_user_id])
     workout_program = relationship('WorkoutProgram', back_populates='workout_sessions')
     workout_day = relationship('WorkoutDay')
-    exercises = relationship('SessionExercise', back_populates='session')
+    exercises = relationship('SessionExercise', back_populates='session', cascade='all, delete-orphan')
 
 class SessionExercise(Base):
     __tablename__ = 'session_exercises'
@@ -69,7 +69,7 @@ class SessionExercise(Base):
 
     session = relationship("WorkoutSession", back_populates="exercises")
     exercise = relationship("Exercise")
-    sets = relationship("WorkoutSet", back_populates="session_exercise")
+    sets = relationship("WorkoutSet", back_populates="session_exercise", cascade="all, delete-orphan")
 
 class WorkoutSet(Base):
     __tablename__ = 'workout_sets'

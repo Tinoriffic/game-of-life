@@ -4,12 +4,16 @@ import { useUser } from '../player/UserContext';
 import { parseApiError } from '../../hooks/useYesterdayLogging';
 import { Native } from '../../native/nativeBridge';
 import IntroCoach from '../common/IntroCoach';
+import { blankRow, sessionDraft } from './sessionDraft';
 import './WorkoutLogger.css';
 
 // Stable id for the rest timer's Live Activity + scheduled locked-screen alert.
 const REST_ALERT_ID = 'workout-rest';
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+const sessionTime = (session, timeZone) => new Date(session.session_date)
+    .toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: timeZone || undefined });
 
 // Whole-calendar-day gap between a session's date and now, in local time.
 const relativeDay = (iso) => {
@@ -38,19 +42,24 @@ const CheckIcon = () => (
  * they stay accurate when the PWA is backgrounded and the browser throttles
  * setInterval. We also recompute on focus/visibility regain.
  */
-const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose }) => {
+const WorkoutLogger = ({ program, habitId, sessionDate = null, editingSession, onEditSession, onLogged, onClose }) => {
     const { user } = useUser();
     const [days, setDays] = useState([]);
     const [selectedDay, setSelectedDay] = useState(null);
-    const [tracking, setTracking] = useState({});      // exercise_name -> 'reps' | 'time'
-    const [setData, setSetData] = useState({});        // program_exercise_id -> [{weight, reps, duration, done}]
+    const [newSets, setNewSets] = useState({});
+    const [editedSets, setEditedSets] = useState({});
+    const setData = editingSession ? editedSets : newSets;
+    const setSetData = editingSession ? setEditedSets : setNewSets;
     const [error, setError] = useState(null);
+    const [conflict, setConflict] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
     // Open context: which day to land on next + last session summary.
     const [suggestedDayId, setSuggestedDayId] = useState(null);
     const [lastSession, setLastSession] = useState(null);
+    const [todaySessions, setTodaySessions] = useState([]);
     const [contextLoaded, setContextLoaded] = useState(false);
+    const [contextFailed, setContextFailed] = useState(false);
     const userPickedDayRef = useRef(false);   // don't auto-override a manual day pick
 
     // Last session's sets per program_exercise_id, for ghost-placeholder reference.
@@ -146,14 +155,19 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
     }, [alertCue, stopAlarm]);
 
     useEffect(() => {
+        if (!user?.id) return;
         Promise.all([
             axiosInstance.get(`/workout-programs/${program.program_id}/program-details`),
-            axiosInstance.get('/exercises'),
+            axiosInstance.get(`/exercises?user_id=${user.id}`),
         ]).then(([detailsRes, exRes]) => {
+            const library = new Map(exRes.data.map((ex) => [ex.name, ex]));
             const grouped = detailsRes.data.reduce((acc, item) => {
+                const exercise = library.get(item.exercise_name);
                 acc[item.day_name] = acc[item.day_name] || { day_id: item.day_id, day_name: item.day_name, exercises: [] };
                 acc[item.day_name].exercises.push({
                     program_exercise_id: item.program_exercise_id,
+                    exercise_id: item.exercise_id ?? exercise?.exercise_id,
+                    tracking_type: exercise?.tracking_type,
                     exercise_name: item.exercise_name,
                     sets: item.sets,
                 });
@@ -170,17 +184,13 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                 if (!initSets[item.program_exercise_id]) {
                     initSets[item.program_exercise_id] = Array.from(
                         { length: item.sets || 1 },
-                        () => ({ weight: '', reps: '', duration: '', done: false })
+                        blankRow
                     );
                 }
             });
-            setSetData(initSets);
-
-            const trackMap = {};
-            (exRes.data || []).forEach((e) => { trackMap[e.name] = e.tracking_type || 'reps'; });
-            setTracking(trackMap);
+            setNewSets(initSets);
         }).catch((e) => setError(parseApiError(e, 'Could not load this program.')));
-    }, [program.program_id]);
+    }, [program.program_id, user?.id]);
 
     // Last-session reference is non-critical: fetch separately so a miss (new
     // program, endpoint unavailable) never blocks the logger from loading.
@@ -191,18 +201,23 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
             .catch(() => setLastPerf({}));
     }, [program.program_id, user?.id]);
 
-    // Open context: suggested next day + last session. Non-blocking, like above;
-    // contextLoaded flips either way so the auto-select effect never stalls.
-    useEffect(() => {
+    const loadContext = useCallback(async () => {
         if (!user?.id) return;
-        axiosInstance.get(`/users/${user.id}/workout-programs/${program.program_id}/session-context`)
-            .then((r) => {
-                setSuggestedDayId(r.data?.suggested_day_id ?? null);
-                setLastSession(r.data?.last_session ?? null);
-            })
-            .catch(() => { setSuggestedDayId(null); setLastSession(null); })
-            .finally(() => setContextLoaded(true));
+        setContextFailed(false);
+        try {
+            const { data } = await axiosInstance.get(`/users/${user.id}/workout-programs/${program.program_id}/session-context`);
+            const sessions = data.today_sessions ?? [];
+            setSuggestedDayId(data.suggested_day_id ?? null);
+            setLastSession(data.last_session ?? null);
+            setTodaySessions(sessions);
+            return sessions;
+        } catch {
+            setContextFailed(true);
+        } finally {
+            setContextLoaded(true);
+        }
     }, [program.program_id, user?.id]);
+    useEffect(() => { loadContext(); }, [loadContext]);
 
     // Land on the suggested day once both days and context are ready. Waiting for
     // context avoids a flash of day 1; a manual pick (userPickedDayRef) wins.
@@ -323,20 +338,52 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
     // --- Set data ---
     const rowsFor = (exId, count) => setData[exId] || Array.from({ length: count }, () => ({ weight: '', reps: '', duration: '', done: false }));
 
-    const blankRow = () => ({ weight: '', reps: '', duration: '', done: false });
+    const editSession = (session) => {
+        const { exercises, sets } = sessionDraft(days, session);
+        setEditedSets(sets);
+        setConflict(false);
+        setError(null);
+        onEditSession({ ...session, exercises });
+    };
+
+    const reloadLatest = async () => {
+        if (setTimer) { setError('Stop the set timer before reloading.'); return; }
+        setSubmitting(true);
+        setError(null);
+        const sessions = await loadContext();
+        const latest = sessions?.find((s) => s.session_id === editingSession.session_id);
+        if (latest) editSession(latest);
+        else setError(sessions ? 'This workout is no longer available to edit.' : 'Could not reload. Please try again.');
+        setSubmitting(false);
+    };
+
+    const cancelEdit = () => {
+        clearInterval(setTimerRef.current);
+        setTimerStartRef.current = null;
+        setSetTimer(null);
+        setError(null);
+        if (conflict) {
+            setConflict(false);
+            setTodaySessions([]);
+            loadContext();
+        }
+        onEditSession(null);
+    };
 
     const updateSet = (exId, idx, field, value) => {
         setSetData((cur) => {
             const rows = cur[exId] ? cur[exId].slice() : [];
             while (rows.length <= idx) rows.push(blankRow());
             rows[idx] = { ...rows[idx], [field]: value };
+            if (!rows[idx].weight && !rows[idx].reps && !rows[idx].duration) rows[idx].done = false;
             return { ...cur, [exId]: rows };
         });
     };
 
     // Last session's value for a field (null if none, or it was 0/blank).
     const ghostVal = (exId, idx, field) => {
-        const row = lastPerf[exId]?.[idx];
+        if (editingSession) return null;
+        const row = lastPerf[exId]?.find((set) => set.set_number === idx + 1);
         if (!row) return null;
         const v = field === 'reps' ? row.reps : field === 'duration' ? row.duration_seconds : row.weight;
         return v == null || v === 0 ? null : v;
@@ -371,28 +418,42 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
         if (!wasDone) startRest();
     };
 
+    const day = useMemo(
+        () => editingSession || days.find((d) => d.day_name === selectedDay),
+        [days, selectedDay, editingSession]
+    );
+
     const submit = async () => {
-        if (!user?.id) return;
-        const day = days.find((d) => d.day_name === selectedDay);
-        if (!day) return;
+        if (!user?.id || !day || submitting) return;
+        if (setTimer) { setError('Stop the set timer before saving.'); return; }
         const exercises = day.exercises.map((ex) => {
             const rows = setData[ex.program_exercise_id] || [];
-            const isTime = tracking[ex.exercise_name] === 'time';
+            const isTime = ex.tracking_type === 'time';
             const sets = rows
                 .map((r, i) => ({
                     set_number: i + 1,
-                    weight: r.weight === '' ? 0 : parseFloat(r.weight),
-                    reps: isTime ? 0 : (r.reps === '' ? 0 : parseInt(r.reps, 10)),
-                    duration_seconds: isTime ? (r.duration === '' ? 0 : parseInt(r.duration, 10)) : null,
+                    weight: Number(r.weight),
+                    reps: isTime ? 0 : Number(r.reps),
+                    duration_seconds: isTime ? Number(r.duration) : null,
                 }))
-                .filter((s) => s.reps > 0 || s.weight > 0 || (s.duration_seconds || 0) > 0);
-            return { program_exercise_id: ex.program_exercise_id, sets };
+                .filter((s) => s.reps || s.weight || s.duration_seconds);
+            return editingSession
+                ? { exercise_id: ex.exercise_id, sets }
+                : { program_exercise_id: ex.program_exercise_id, sets };
         }).filter((e) => e.sets.length > 0);
 
         if (!exercises.length) { setError('Log at least one set first.'); return; }
 
         setSubmitting(true);
         try {
+            if (editingSession) {
+                const res = await axiosInstance.put(
+                    `/users/${user.id}/workout-sessions/${editingSession.session_id}`,
+                    { revision: editingSession.revision, exercises }
+                );
+                onLogged?.(res.data);
+                return;
+            }
             const res = await axiosInstance.post(`/users/${user.id}/workout-sessions`, {
                 program_id: program.program_id,
                 day_id: day.day_id,
@@ -406,23 +467,23 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
             });
             onLogged?.(res.data);
         } catch (e) {
-            setError(parseApiError(e, 'Failed to log workout.'));
+            if (editingSession && e.response?.status === 409) {
+                setConflict(true);
+                setError(null);
+            } else {
+                setError(parseApiError(e, editingSession ? 'Could not save changes.' : 'Failed to log workout.'));
+            }
             setSubmitting(false);
         }
     };
 
-    const dayExercises = useMemo(
-        () => days.find((d) => d.day_name === selectedDay)?.exercises || [],
-        [days, selectedDay]
-    );
-
     if (error && !days.length) return <div className="wlog-error">{error}</div>;
-    if (!days.length || !user?.id) return <div className="wlog-loading">Loading program…</div>;
+    if (!day || !user?.id) return <div className="wlog-loading">Loading program…</div>;
 
     const restOver = restOn && restTarget && restSec >= restTarget;
 
     return (
-        <div className="wlog">
+        <div className={`wlog${editingSession ? ' editing' : ''}`}>
             <IntroCoach
                 topic="workout-logger"
                 icon="🏋️"
@@ -437,7 +498,35 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                     'The highlighted day tab is the next one in your rotation - swap freely if you trained out of order.',
                 ]}
             />
-            {lastSession && (
+            {contextFailed && !editingSession && (
+                <div className="wlog-session" role="alert">
+                    Could not load saved workouts.
+                    <button className="wl-edit" onClick={loadContext}>Retry</button>
+                </div>
+            )}
+            {editingSession ? (
+                <div className="wlog-session">
+                    <div>
+                        <strong>Editing {editingSession.day_name || 'workout'}</strong>
+                        <span>Today · {sessionTime(editingSession, user.timezone)}</span>
+                    </div>
+                    <button className="wl-edit" onClick={cancelEdit} disabled={submitting}>Cancel edit</button>
+                </div>
+            ) : todaySessions.length > 0 && !sessionDate ? (
+                <>
+                    {todaySessions.map((session) => (
+                        <button key={session.session_id} className="wlog-session"
+                            onClick={() => editSession(session)} disabled={submitting || !!setTimer}>
+                            <span>
+                                <strong>{session.day_name || 'Workout'}</strong>
+                                <span>Logged today · {sessionTime(session, user.timezone)}</span>
+                            </span>
+                            <b>View &amp; edit</b>
+                        </button>
+                    ))}
+                    <div className="wlog-new">New workout</div>
+                </>
+            ) : lastSession && (
                 <div className="wlog-lastbar">
                     {lastSession.day_name ? `Last: ${lastSession.day_name}` : 'Last workout'}
                     <span className="wlog-lastbar-sep">·</span>
@@ -445,7 +534,7 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                 </div>
             )}
 
-            {days.length > 1 && (
+            {!editingSession && days.length > 1 && (
                 <div className={`wlog-days ${days.length > 5 ? 'grid' : 'row'}`}>
                     {days.map((d) => (
                         <button key={d.day_id}
@@ -457,8 +546,8 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                 </div>
             )}
 
-            {dayExercises.map((ex) => {
-                const isTime = tracking[ex.exercise_name] === 'time';
+            {day.exercises.map((ex) => {
+                const isTime = ex.tracking_type === 'time';
                 const rows = rowsFor(ex.program_exercise_id, ex.sets);
                 return (
                     <div className="wlog-ex" key={ex.program_exercise_id}>
@@ -473,9 +562,10 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                             const timerKey = `${ex.program_exercise_id}:${idx}`;
                             const timing = setTimer?.key === timerKey;
                             return (
-                                <div className={`wlog-set ${row.done ? 'done' : ''}`} key={idx}>
+                                <div className={`wlog-set ${isTime ? 'timed' : ''} ${row.done ? 'done' : ''}`} key={idx}>
                                     <span className="wlog-set-n">{idx + 1}</span>
                                     <input type="number" inputMode="decimal"
+                                        aria-label={`${ex.exercise_name} set ${idx + 1} weight`}
                                         placeholder={ghostVal(ex.program_exercise_id, idx, 'weight') ?? '–'}
                                         value={row.weight}
                                         onClick={() => onFieldTap(ex.program_exercise_id, idx, 'weight')}
@@ -483,6 +573,7 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                                     {isTime ? (
                                         <div className="wlog-timed-cell">
                                             <input type="number" inputMode="numeric"
+                                                aria-label={`${ex.exercise_name} set ${idx + 1} seconds`}
                                                 placeholder={ghostVal(ex.program_exercise_id, idx, 'duration') ?? 'sec'}
                                                 value={timing ? setTimer.sec : row.duration}
                                                 onClick={() => onFieldTap(ex.program_exercise_id, idx, 'duration')}
@@ -494,6 +585,7 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                                         </div>
                                     ) : (
                                         <input type="number" inputMode="numeric"
+                                            aria-label={`${ex.exercise_name} set ${idx + 1} reps`}
                                             placeholder={ghostVal(ex.program_exercise_id, idx, 'reps') ?? '–'}
                                             value={row.reps}
                                             onClick={() => onFieldTap(ex.program_exercise_id, idx, 'reps')}
@@ -511,11 +603,25 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                 );
             })}
 
-            {error && <div className="wlog-error inline">{error}</div>}
+            {editingSession && !conflict && <p className="wlog-hint">Clear both fields to remove a set.</p>}
+            {conflict && (
+                <div className="wlog-conflict" role="alert">
+                    <strong>This workout changed elsewhere.</strong>
+                    Your edits are still here. Reloading will replace them with the latest saved sets.
+                </div>
+            )}
+            {error && <div className="wlog-error inline" role="alert">{error}</div>}
 
-            <button className="wlog-submit" onClick={submit} disabled={submitting}>
-                {submitting ? 'Logging…' : 'Finish & log workout'}
-            </button>
+            {conflict ? (
+                <button className="wlog-submit" onClick={reloadLatest} disabled={submitting}>
+                    {submitting ? 'Reloading…' : 'Reload latest'}
+                </button>
+            ) : (
+                <button className="wlog-submit" onClick={submit} disabled={submitting}>
+                    {editingSession ? (submitting ? 'Saving…' : 'Save changes')
+                        : (submitting ? 'Logging…' : 'Finish & log workout')}
+                </button>
+            )}
 
             {/* Persistent rest bar */}
             <div className={`wlog-restbar ${restOn ? 'on' : ''}`}>
@@ -540,7 +646,7 @@ const WorkoutLogger = ({ program, habitId, sessionDate = null, onLogged, onClose
                 </div>
             </div>
 
-            <button className="wlog-cancel" onClick={onClose}>Cancel</button>
+            <button className="wlog-cancel" onClick={editingSession ? cancelEdit : onClose} disabled={submitting}>Cancel</button>
         </div>
     );
 };

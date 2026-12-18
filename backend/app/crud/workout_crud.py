@@ -1,11 +1,13 @@
+import hashlib
+import json
+from collections import Counter, defaultdict
+import pytz
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, text
 from ..schemas import workout_schema
-from ..models import workout_model, skill_model, activity_model
-from ..xp_calculator import calculate_workout_xp
-from ..skill_manager import update_skill_xp
-from ..crud.activity_crud import update_activity_streak
-from ..utils.time import utc_now, utc_today
+from ..models import workout_model, activity_model
+from ..models.habit_model import HabitLog
+from ..utils.time import get_user_today, get_user_timezone_from_db, utc_now, utc_today
 from datetime import datetime, timedelta
 from typing import List, Dict, Tuple, Optional
 
@@ -203,128 +205,176 @@ def get_exercises(db: Session, user_id: Optional[int] = None):
     # collation differences across the union.
     return sorted(query.all(), key=lambda e: (e.name or '').lower())
 
-def log_workout_session(db: Session, session_data: workout_schema.WorkoutSessionCreate, user_id: int):
-    """
-    Log a workout session with performed exercises and sets.
-    """
-    # Fetch program with name
-    workout_program = db.query(workout_model.WorkoutProgram).filter(
-        workout_model.WorkoutProgram.program_id == session_data.program_id,
-        workout_model.WorkoutProgram.user_id == user_id
-    ).first()
-    if not workout_program:
-        raise ValueError("Workout program not found or doesn't belong to the user")
+def _as_utc(timestamp: datetime) -> datetime:
+    # The session column is UTC without a timezone.
+    return timestamp.astimezone(pytz.UTC) if timestamp.tzinfo else pytz.UTC.localize(timestamp)
 
-    # Create new workout session
-    new_session = workout_model.WorkoutSession(
-        user_id=user_id,
-        program_id=session_data.program_id,
-        day_id=session_data.day_id,
-        session_date=session_data.session_date
-    )
-    db.add(new_session)
-    db.flush()
 
-    session_exercises = []
-    
-    # Process each exercise
-    for exercise_data in session_data.exercises:
-        # Fetch program exercise with exercise info
-        program_exercise = db.query(workout_model.ProgramExercise).join(
-            workout_model.Exercise
-        ).filter(
-            workout_model.ProgramExercise.program_exercise_id == exercise_data.program_exercise_id
-        ).first()
-        
-        if not program_exercise:
-            raise ValueError(f"Exercise with id {exercise_data.program_exercise_id} not found")
+def _user_timezone(db: Session, user_id: int):
+    try:
+        return pytz.timezone(get_user_timezone_from_db(db, user_id))
+    except pytz.UnknownTimeZoneError:
+        return pytz.UTC
 
-        # Create session exercise record
-        session_exercise = workout_model.SessionExercise(
-            session_id=new_session.session_id,
-            exercise_id=program_exercise.exercise_id,
-            total_volume=0,
-            total_intensity_score=0
-        )
-        db.add(session_exercise)
-        db.flush()
 
-        total_volume = 0
-        total_intensity = 0
+def _write_sets(exercise, sets):
+    existing = {s.set_number: s for s in exercise.sets}
+    rows = []
+    volume = intensity = 0
+    for data in sets:
+        weight, reps, duration = data.weight or 0, data.reps or 0, data.duration_seconds or 0
+        row = existing.get(data.set_number) or workout_model.WorkoutSet(set_number=data.set_number)
+        row.performed_weight = weight
+        row.performed_reps = reps
+        row.performed_duration_seconds = duration or None
+        rows.append(row)
+        set_volume = weight * (duration / 60.0 if duration else reps)
+        volume += set_volume
+        intensity += set_volume * (1 + reps / 30)
 
-        # Process each set
-        for set_data in exercise_data.sets:
-            weight = set_data.weight or 0
-            reps = set_data.reps or 0
-            duration = set_data.duration_seconds or 0
+    exercise.sets = rows
+    exercise.total_volume = round(volume, 2)
+    exercise.total_intensity_score = round(intensity)
 
-            workout_set = workout_model.WorkoutSet(
-                session_exercise_id=session_exercise.session_exercise_id,
-                set_number=set_data.set_number,
-                performed_weight=weight,
-                performed_reps=reps,
-                performed_duration_seconds=duration or None,
-            )
-            db.add(workout_set)
 
-            # Volume: rep sets = weight x reps; time sets = weight x minutes held/carried.
-            if duration:
-                set_volume = weight * (duration / 60.0)
-            else:
-                set_volume = weight * reps
-            total_volume += set_volume
-            total_intensity += set_volume * (1 + (reps / 30))
-
-        # Update session exercise with totals (round intensity to integer)
-        session_exercise.total_volume = round(total_volume, 2)  # Keep 2 decimal places for volume
-        session_exercise.total_intensity_score = round(total_intensity)  # Round to nearest integer
-        session_exercises.append(session_exercise)
-        db.flush()
-
-    # NOTE: XP is awarded once, by the linked habit log below (volume -> Strength
-    # XP via the bucket's detail_kind). The legacy calculate_workout_xp path was
-    # removed here to avoid double-counting Strength XP in the v1.0.0 system.
-    db.commit()
-
-    # v1.0.0 daily loop: a logged session auto-completes the linked strength habit
-    # (per-set logger acts as the habit's detail sheet — no double logging).
-    habit_payout = _complete_strength_habit(
-        db, user_id, session_data.habit_id,
-        total_volume=sum(se.total_volume or 0 for se in session_exercises),
-        session_date=session_data.session_date,
-    )
-
-    # Fetch the complete session data for the response
-    complete_session = db.query(workout_model.WorkoutSession).options(
-        joinedload(workout_model.WorkoutSession.workout_program),
-        joinedload(workout_model.WorkoutSession.exercises).joinedload(workout_model.SessionExercise.exercise),
-        joinedload(workout_model.WorkoutSession.exercises).joinedload(workout_model.SessionExercise.sets)
-    ).filter(
-        workout_model.WorkoutSession.session_id == new_session.session_id
-    ).first()
-
-    return {
-        "session_id": complete_session.session_id,
-        "user_id": complete_session.user_id,
-        "program_id": complete_session.program_id,
-        "program_name": complete_session.workout_program.name,
-        "session_date": complete_session.session_date,
-        "exercises": [{
+def _session_exercise_details(session):
+    return [
+        {
             "exercise_id": ex.exercise_id,
             "name": ex.exercise.name,
+            "tracking_type": ex.exercise.tracking_type,
             "total_volume": ex.total_volume,
             "total_intensity_score": ex.total_intensity_score,
             "sets": [{
                 "set_number": s.set_number,
                 "weight": s.performed_weight,
-                "reps": s.performed_reps
-            } for s in ex.sets]
-        } for ex in complete_session.exercises],
-        "habit_payout": habit_payout
+                "reps": s.performed_reps,
+                "duration_seconds": s.performed_duration_seconds,
+            } for s in sorted(ex.sets, key=lambda row: row.set_number)],
+        }
+        for ex in sorted(session.exercises, key=lambda row: row.session_exercise_id)
+    ]
+
+
+class WorkoutEditConflict(Exception):
+    pass
+
+
+def _session_revision(session):
+    # Edits can change only child rows, leaving the session timestamp untouched.
+    lifts = [
+        (ex.exercise_id, [
+            (s.set_number, float(s.performed_weight or 0), s.performed_reps or 0, s.performed_duration_seconds or 0)
+            for s in sorted(ex.sets, key=lambda row: row.set_number)
+        ])
+        for ex in sorted(session.exercises, key=lambda row: row.session_exercise_id)
+    ]
+    snapshot = json.dumps([session.session_id, session.day_id, lifts])
+    return hashlib.sha256(snapshot.encode()).hexdigest()
+
+
+def _session_details(session):
+    return {
+        "session_id": session.session_id,
+        "revision": _session_revision(session),
+        "user_id": session.user_id,
+        "program_id": session.program_id,
+        "program_name": session.workout_program.name,
+        "day_id": session.day_id,
+        "session_date": _as_utc(session.session_date),
+        "exercises": _session_exercise_details(session),
     }
 
+
+def log_workout_session(db: Session, session_data: workout_schema.WorkoutSessionCreate, user_id: int):
+    program = get_workout_program_by_user_and_id(db, session_data.program_id, user_id)
+    if not program:
+        raise ValueError("Workout program not found or doesn't belong to the user")
+
+    exercises = {pe.program_exercise_id: pe for day in program.workout_days
+                 if session_data.day_id is None or day.day_id == session_data.day_id
+                 for pe in day.exercises}
+    session = workout_model.WorkoutSession(
+        user_id=user_id,
+        program_id=program.program_id,
+        day_id=session_data.day_id,
+        session_date=_as_utc(session_data.session_date).replace(tzinfo=None),
+    )
+    for data in session_data.exercises:
+        pe = exercises.get(data.program_exercise_id)
+        if not pe:
+            raise ValueError("Exercise not found on this program day")
+        exercise = workout_model.SessionExercise(exercise_id=pe.exercise_id)
+        _write_sets(exercise, data.sets)
+        session.exercises.append(exercise)
+
+    db.add(session)
+    db.flush()
+    result = _session_details(session)
+    db.commit()
+    result["habit_payout"] = _complete_strength_habit(
+        db, user_id, session_data.habit_id,
+        total_volume=sum(ex["total_volume"] for ex in result["exercises"]),
+        session_date=result["session_date"],
+        session_id=result["session_id"],
+    )
+    return result
+
+
+def update_workout_session(db: Session, user_id: int, session_id: int,
+                           data: workout_schema.WorkoutSessionUpdate):
+    session = db.query(workout_model.WorkoutSession).filter_by(
+        user_id=user_id, session_id=session_id,
+    ).with_for_update().first()
+    if not session:
+        return None
+
+    today = get_user_today(db, user_id)
+    if _as_utc(session.session_date).astimezone(_user_timezone(db, user_id)).date() != today:
+        raise ValueError("Only today's workouts can be edited.")
+    if data.revision != _session_revision(session):
+        raise WorkoutEditConflict("This workout has changed since you opened it.")
+
+    # Program edits replace program_exercise IDs. Keep previously logged exercises
+    # editable even when they have since been removed from the program.
+    saved = defaultdict(list)
+    for exercise in sorted(session.exercises, key=lambda row: row.session_exercise_id):
+        saved[exercise.exercise_id].append(exercise)
+    allowed = Counter(ex.exercise_id for ex in session.exercises)
+    day = session.workout_day
+    if day and day.program_id == session.program_id:
+        allowed |= Counter(pe.exercise_id for pe in day.exercises)
+    if Counter(ex.exercise_id for ex in data.exercises) - allowed:
+        raise ValueError("Exercise not found on this program day")
+    for exercise in data.exercises:
+        if len({s.set_number for s in exercise.sets}) != len(exercise.sets):
+            raise ValueError("Set numbers must be unique for each exercise.")
+        if any(not (s.weight or s.reps or s.duration_seconds) for s in exercise.sets):
+            raise ValueError("Enter a weight, reps or time for each set.")
+
+    updated = []
+    for ex in data.exercises:
+        matches = saved[ex.exercise_id]
+        exercise = matches.pop(0) if matches else workout_model.SessionExercise(exercise_id=ex.exercise_id)
+        _write_sets(exercise, ex.sets)
+        updated.append(exercise)
+    session.exercises = updated
+
+    # A second workout or manually re-checked habit has no link to this session.
+    log = db.query(HabitLog).filter_by(
+        user_id=user_id, date=today, external_ref=f"workout:{session_id}",
+    ).first()
+    if log:
+        log.value = sum(ex.total_volume for ex in updated) or None
+
+    db.flush()
+    result = _session_details(session)
+    db.commit()
+    return result
+
+
 def _complete_strength_habit(db: Session, user_id: int, habit_id: int, total_volume: float,
-                             session_date: datetime = None):
+                             session_date: datetime, session_id: int):
     """
     Complete the strength habit tied to a logged workout session (today's log).
     If no habit_id was passed, falls back to the user's single uncompleted
@@ -334,7 +384,6 @@ def _complete_strength_habit(db: Session, user_id: int, habit_id: int, total_vol
         from . import habit_crud
         from ..schemas import habit_schema
         from ..models.user_model import User
-        from ..utils.time import get_user_today
 
         user = db.query(User).filter(User.id == user_id).first()
         if not user:
@@ -364,19 +413,13 @@ def _complete_strength_habit(db: Session, user_id: int, habit_id: int, total_vol
         # The session timestamp is UTC; the habit log must be dated by the user's
         # *local* calendar day, or an evening session lands on tomorrow (UTC) and
         # trips the future-date guard.
-        log_date = None
-        if session_date:
-            import pytz
-            from ..utils.time import get_user_timezone_from_db
-            tz = pytz.timezone(get_user_timezone_from_db(db, user_id))
-            aware = session_date if session_date.tzinfo else pytz.UTC.localize(session_date)
-            log_date = aware.astimezone(tz).date()
+        log_date = _as_utc(session_date).astimezone(_user_timezone(db, user_id)).date()
 
         payload = habit_schema.HabitLogCreate(
             value=total_volume or None,
             date=log_date,
         )
-        return habit_crud.log_habit(db, user, habit.id, payload)
+        return habit_crud.log_habit(db, user, habit.id, payload, external_ref=f"workout:{session_id}")
     except Exception:
         import logging
         logging.getLogger(__name__).exception("Strength habit auto-complete failed (non-fatal)")
@@ -396,7 +439,7 @@ def get_workout_program_details(db: Session, program_id: int) -> List[Dict]:
     # Convert result to a list of dicts
     return [row._asdict() for row in result]
 
-def get_workout_sessions(db: Session, user_id: int, start_date: datetime = None, end_date: datetime = None) -> List[workout_model.WorkoutSession]:
+def get_workout_sessions(db: Session, user_id: int, start_date: datetime = None, end_date: datetime = None) -> List[Dict]:
     query = db.query(workout_model.WorkoutSession).filter(
         workout_model.WorkoutSession.user_id == user_id
     ).join(
@@ -412,7 +455,7 @@ def get_workout_sessions(db: Session, user_id: int, start_date: datetime = None,
     if end_date:
         query = query.filter(workout_model.WorkoutSession.session_date <= end_date)
 
-    return query.all()
+    return [_session_details(session) for session in query.all()]
 
 def get_or_create_exercise(db: Session, exercise_name: str):
     exercise = db.query(workout_model.Exercise).filter(workout_model.Exercise.name == exercise_name).first()
@@ -619,8 +662,7 @@ def get_session_context(db: Session, user_id: int, program_id: int) -> dict:
     (the same order the program-details view and the UI grouping use), so the
     suggested day is the one *after* the last day performed, wrapping around.
 
-    Returns { suggested_day_id, last_session | None }. last_session carries day_id,
-    day_name, session_date and a per-exercise set summary.
+    Today's saved sessions are ordered newest first in the user's calendar day.
     """
     days = (
         db.query(workout_model.WorkoutDay)
@@ -629,17 +671,31 @@ def get_session_context(db: Session, user_id: int, program_id: int) -> dict:
         .all()
     )
     if not days:
-        return {"suggested_day_id": None, "last_session": None}
+        return {"suggested_day_id": None, "last_session": None, "today_sessions": []}
 
-    ordered_day_ids = [d.day_id for d in days]
-    day_name_by_id = {d.day_id: d.day_name for d in days}
+    day_names = {day.day_id: day.day_name for day in days}
+    day_ids = list(day_names)
+    tz = _user_timezone(db, user_id)
+    today = get_user_today(db, user_id)
 
-    last = (
+    def midnight_utc(day):
+        local = tz.localize(datetime.combine(day, datetime.min.time()))
+        return local.astimezone(pytz.UTC).replace(tzinfo=None)
+
+    def summary(session):
+        day_id = session.day_id if session.day_id in day_names else None
+        return {
+            "session_id": session.session_id,
+            "revision": _session_revision(session),
+            "day_id": day_id,
+            "day_name": day_names.get(day_id),
+            "session_date": _as_utc(session.session_date).astimezone(tz),
+            "exercises": _session_exercise_details(session),
+        }
+
+    sessions = (
         db.query(workout_model.WorkoutSession)
-        .filter(
-            workout_model.WorkoutSession.user_id == user_id,
-            workout_model.WorkoutSession.program_id == program_id,
-        )
+        .filter_by(user_id=user_id, program_id=program_id)
         .options(
             joinedload(workout_model.WorkoutSession.exercises)
             .joinedload(workout_model.SessionExercise.exercise),
@@ -650,48 +706,25 @@ def get_session_context(db: Session, user_id: int, program_id: int) -> dict:
             workout_model.WorkoutSession.session_date.desc(),
             workout_model.WorkoutSession.session_id.desc(),
         )
-        .first()
     )
+    start = midnight_utc(today)
+    current = sessions.filter(
+        workout_model.WorkoutSession.session_date >= start,
+        workout_model.WorkoutSession.session_date < midnight_utc(today + timedelta(days=1)),
+    ).all()
+    today_sessions = [summary(session) for session in current]
+    latest = current[0] if current else sessions.filter(workout_model.WorkoutSession.session_date < start).first()
+    last = today_sessions[0] if current else (summary(latest) if latest else None)
+    if last and last["day_id"] is None:
+        # Infer only for rotation. Editing a detached session must not add another day's lifts.
+        day_id = _infer_session_day(db, program_id, latest, day_ids)
+        last = {**last, "day_id": day_id, "day_name": day_names.get(day_id)}
 
-    if not last:
-        return {"suggested_day_id": ordered_day_ids[0], "last_session": None}
+    suggested_day_id = day_ids[0]
+    if last and last["day_id"] in day_names:
+        suggested_day_id = day_ids[(day_ids.index(last["day_id"]) + 1) % len(day_ids)]
 
-    # Which day did the last session perform? Prefer the stored day_id; fall back
-    # to inferring it from the logged exercises for legacy sessions (logged before
-    # day_id was persisted) so the first suggestion is still correct.
-    last_day_id = last.day_id if last.day_id in day_name_by_id else None
-    if last_day_id is None:
-        last_day_id = _infer_session_day(db, program_id, last, ordered_day_ids)
-
-    if last_day_id in ordered_day_ids:
-        idx = ordered_day_ids.index(last_day_id)
-        suggested_day_id = ordered_day_ids[(idx + 1) % len(ordered_day_ids)]
-    else:
-        suggested_day_id = ordered_day_ids[0]
-
-    last_session = {
-        "session_id": last.session_id,
-        "day_id": last_day_id,
-        "day_name": day_name_by_id.get(last_day_id),
-        "session_date": last.session_date,
-        "exercises": [
-            {
-                "name": se.exercise.name,
-                "sets": [
-                    {
-                        "set_number": s.set_number,
-                        "weight": s.performed_weight,
-                        "reps": s.performed_reps,
-                        "duration_seconds": s.performed_duration_seconds,
-                    }
-                    for s in sorted(se.sets, key=lambda x: x.set_number or 0)
-                ],
-            }
-            for se in last.exercises
-        ],
-    }
-
-    return {"suggested_day_id": suggested_day_id, "last_session": last_session}
+    return {"suggested_day_id": suggested_day_id, "last_session": last, "today_sessions": today_sessions}
 
 
 def _infer_session_day(db: Session, program_id: int, session, ordered_day_ids: List[int]):
@@ -844,11 +877,12 @@ def get_strength_progression(db: Session, user_id: int) -> dict:
     def e1rm(weight, reps):
         return weight * (1 + min(reps, 12) / 30)
 
+    tz = _user_timezone(db, user_id)
     by_exercise = {}
     session_log = []
     for session in sessions:
         log_entry = {
-            "date": session.session_date.date().isoformat(),
+            "date": _as_utc(session.session_date).astimezone(tz).date().isoformat(),
             "program": session.workout_program.name if session.workout_program else None,
             "day": session.workout_day.day_name if session.workout_day else None,
             "exercises": [],
@@ -887,9 +921,10 @@ def get_strength_progression(db: Session, user_id: int) -> dict:
             # Two sessions on one date keep the better numbers for that day.
             if ex["sessions"] and ex["sessions"][-1]["date"] == point["date"]:
                 prev = ex["sessions"][-1]
+                total_volume = prev["volume"] + point["volume"]
                 if point["e1rm"] >= prev["e1rm"]:
                     prev.update(point)
-                prev["volume"] = prev["volume"] + point["volume"]
+                prev["volume"] = total_volume
             else:
                 ex["sessions"].append(point)
 
@@ -921,7 +956,7 @@ def get_strength_progression(db: Session, user_id: int) -> dict:
     # Most recently trained first, most established next.
     exercises.sort(key=lambda e: (e["last_date"], e["sessions_count"]), reverse=True)
 
-    cutoff_30d = (utc_now().date() - timedelta(days=30)).isoformat()
+    cutoff_30d = (get_user_today(db, user_id) - timedelta(days=30)).isoformat()
     return {
         "exercises": exercises,
         "summary": {
@@ -950,6 +985,7 @@ def get_workout_progress(db: Session, user_id: int):
         "sessions": [
             workout_schema.WorkoutSession(
                 session_id=session.session_id,
+                revision=_session_revision(session),
                 user_id=session.user_id,
                 program_id=session.program_id,
                 program_name=session.workout_program.name,

@@ -10,6 +10,17 @@
 }
 .wlog-error { color: #ff8787; }
 .wlog-error.inline { padding: 10px; font-size: 0.85rem; }
+.wlog-conflict {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid rgba(255, 201, 106, 0.35);
+    border-radius: 12px;
+    background: rgba(255, 201, 106, 0.08);
+    color: #eee;
+    font-size: 0.875rem;
+    line-height: 1.45;
+}
+.wlog-conflict strong { display: block; margin-bottom: 4px; color: #ffd48a; }
 
 /* Last-session reminder (why this day is pre-selected) */
 .wlog-lastbar {
@@ -25,6 +36,41 @@
     margin-bottom: 12px;
 }
 .wlog-lastbar-sep { color: #666; }
+
+.wlog-session {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    text-align: left;
+    font-size: 13px;
+    color: #b8d8d0;
+    background: rgba(6, 214, 160, 0.07);
+    border: 1px solid rgba(6, 214, 160, 0.35);
+    border-radius: 14px;
+}
+button.wlog-session { cursor: pointer; }
+button.wlog-session:disabled { cursor: default; opacity: 0.6; }
+button.wlog-session:hover:not(:disabled) { border-color: #06d6a0; }
+.wlog-session strong {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 16px;
+    color: #f8f8f2;
+    overflow-wrap: anywhere;
+}
+.wlog-session b { color: #06d6a0; white-space: nowrap; }
+.wlog-new {
+    margin: 18px 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #b8b8b8;
+}
+.wlog-hint { text-align: center; font-size: 13px; color: #b8b8b8; }
+.wlog.editing .wlog-set.done { opacity: 1; }
 
 /* Day selector */
 .wlog-days {
@@ -113,6 +159,14 @@
 .wlog-set {
     margin-bottom: 8px;
 }
+.wlog-set-head.timed, .wlog-set.timed {
+    grid-template-columns: 32px 1fr 1.45fr 48px;
+}
+@media (max-width: 360px) {
+    .wlog-set-head, .wlog-set { gap: 5px; }
+    .wlog-set-head.timed, .wlog-set.timed { grid-template-columns: 24px 1fr 1.5fr 44px; }
+    .wlog .wlog-set input { padding-inline: 4px; }
+}
 .wlog-set.done { opacity: 0.6; }
 .wlog-set-n {
     text-align: center;
@@ -120,6 +174,7 @@
     color: #9fd89f;
 }
 .wlog-set input {
+    min-width: 0;
     width: 100%;
     background: rgba(0, 0, 0, 0.4);
     border: 1px solid rgba(255, 255, 255, 0.18);
@@ -137,6 +192,7 @@
 }
 
 .wlog-timed-cell {
+    min-width: 0;
     display: flex;
     gap: 6px;
     align-items: center;
@@ -237,6 +293,10 @@
 }
 .wlog-restbar.on {
     border-color: rgba(6, 214, 160, 0.6);
+}
+.wlog.editing .wlog-restbar:not(.on) { display: none; }
+@media (min-width: 768px) {
+    .wlog-restbar { bottom: 14px; }
 }
 .wlog-rest-main { display: flex; flex-direction: column; }
 .wlog-rest-time {

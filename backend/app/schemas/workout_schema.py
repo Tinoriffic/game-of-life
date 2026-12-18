@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 from typing import Optional, List
 
@@ -40,10 +40,10 @@ class WorkoutProgramCreate(BaseModel):
     workout_days: List[WorkoutDayCreate]
 
 class WorkoutSetCreate(BaseModel):
-    set_number: int
-    weight: float | None = None
-    reps: int | None = None
-    duration_seconds: int | None = None   # time-tracked sets
+    set_number: int = Field(gt=0)
+    weight: float | None = Field(None, ge=0, allow_inf_nan=False)
+    reps: int | None = Field(None, ge=0)
+    duration_seconds: int | None = Field(None, ge=0)
 
 class SessionExerciseCreate(BaseModel):
     program_exercise_id: int
@@ -55,6 +55,15 @@ class WorkoutSessionCreate(BaseModel):
     session_date: datetime
     exercises: List[SessionExerciseCreate]
     habit_id: Optional[int] = None  # strength habit this session completes (v1.0.0 daily loop)
+
+class SessionExerciseUpdate(BaseModel):
+    exercise_id: int
+    sets: List[WorkoutSetCreate] = Field(min_length=1)
+
+class WorkoutSessionUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: str = Field(min_length=64, max_length=64)
+    exercises: List[SessionExerciseUpdate] = Field(min_length=1)
 
 # Read schemas
 class Exercise(BaseModel):
@@ -82,6 +91,7 @@ class ExerciseSet(BaseModel):
     set_number: int
     weight: Optional[float] = None
     reps: int
+    duration_seconds: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -130,11 +140,14 @@ class SessionExercise(BaseModel):
 
 class WorkoutSession(BaseModel):
     session_id: int
+    revision: str
     user_id: int
     program_id: int
     program_name: str
+    day_id: Optional[int] = None
     session_date: datetime
     exercises: List[SessionExercise]
+    habit_payout: Optional[dict] = None
 
     class Config:
         from_attributes = True

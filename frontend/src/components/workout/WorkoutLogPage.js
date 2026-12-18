@@ -7,9 +7,7 @@ import ProgramBuilder from './ProgramBuilder';
 import './WorkoutLogPage.css';
 
 /**
- * Full-screen per-set logger for a program-backed Strength habit. The rich
- * LogWorkoutEntry is reused as the body; logging creates the WorkoutSession AND
- * the habit log server-side, and the returned habit payout drives the feedback layer.
+ * Only a new workout can pay out the linked habit.
  */
 const WorkoutLogPage = () => {
     const { habitId } = useParams();
@@ -20,6 +18,7 @@ const WorkoutLogPage = () => {
     const [habit, setHabit] = useState(null);
     const [error, setError] = useState(null);
     const [editing, setEditing] = useState(false);
+    const [editingSession, setEditingSession] = useState(null);
     const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
@@ -33,7 +32,9 @@ const WorkoutLogPage = () => {
 
     const onLogged = (sessionResult) => {
         const payout = sessionResult?.habit_payout;
-        if (payout && !payout.already_logged) {
+        if (editingSession) {
+            pushToast({ kind: 'daycomplete', text: 'Workout updated' });
+        } else if (payout && !payout.already_logged) {
             celebrateLogResult(payout, {});
         } else {
             pushToast({ kind: 'daycomplete', text: 'Workout logged 💪' });
@@ -60,9 +61,11 @@ const WorkoutLogPage = () => {
     return (
         <div className="workout-log-page">
             <header className="wl-header">
-                <button className="wl-back" onClick={close}>←</button>
+                <button className="wl-back" onClick={close} aria-label="Back to Today">←</button>
                 <div className="wl-title">{habit.icon} {habit.name}</div>
-                <button className="wl-edit" onClick={() => setEditing(true)}>Edit program</button>
+                {!editingSession && (
+                    <button className="wl-edit" onClick={() => setEditing(true)}>Edit program</button>
+                )}
             </header>
             {sessionDate && (
                 <div className="wl-backfill-note">
@@ -77,6 +80,8 @@ const WorkoutLogPage = () => {
                 program={{ program_id: habit.program_id, name: habit.name }}
                 habitId={habit.id}
                 sessionDate={sessionDate}
+                editingSession={editingSession}
+                onEditSession={setEditingSession}
                 onLogged={onLogged}
                 onClose={close}
             />

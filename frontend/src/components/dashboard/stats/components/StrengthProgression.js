@@ -155,7 +155,9 @@ const StrengthProgression = ({ data }) => {
                         <div className="sp-stat">
                             <span className="sp-stat-value">{exercise.best_weight}</span>
                             <span className="sp-stat-label">best weight</span>
-                            <span className="sp-delta flat">{exercise.sessions_count} sessions</span>
+                            <span className="sp-delta flat">
+                                {exercise.sessions_count} {exercise.sessions_count === 1 ? 'day' : 'days'}
+                            </span>
                         </div>
                     </div>
 
@@ -200,7 +202,7 @@ const StrengthProgression = ({ data }) => {
                             {metric.prKey && <span className="sp-chart-hint">◉ ringed dots = new personal record</span>}
                         </div>
                     ) : (
-                        <p className="sp-hint">One session logged - the trend line starts with your next workout.</p>
+                        <p className="sp-hint">Log this exercise on another day to see the trend.</p>
                     )}
                 </>
             )}
