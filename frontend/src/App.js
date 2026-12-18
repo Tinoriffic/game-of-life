@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
-import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { initNativeAuthHandoff } from './native/nativeAuth';
 import LoginPage from './components/auth/LoginPage';
 import TokenReceiver from './components/auth/TokenReceiver';
 import UserSetupPage from './components/auth/UserSetupPage';
 
 import TodayPage from './components/today/TodayPage';
+import DeskPage from './components/desk/DeskPage';
 import StatsPage from './components/dashboard/stats/StatsPage';
 import OverallTab from './components/dashboard/stats/OverallTab';
 import FitnessTab from './components/dashboard/stats/FitnessTab';
@@ -33,6 +34,11 @@ import AdminPanel from './components/admin/AdminPanel';
  * v1.0.0: the old "pick a category to explore" nav becomes
  * Today · Stats · Challenges · Profile. Today is home.
  */
+function Home() {
+  const [params] = useSearchParams();
+  return params.has('desk') ? <DeskPage manage={params.get('desk') === 'manage'} /> : <><InstallBanner /><TodayPage /></>;
+}
+
 function App() {
   // Native only: catch the mev2:// OAuth return and route tokens into the app.
   useEffect(() => { initNativeAuthHandoff(); }, []);
@@ -47,7 +53,7 @@ function App() {
           <Route path="/user-setup" element={<UserSetupPage />} />
 
           {/* The four top-level surfaces */}
-          <Route path="/" element={<><InstallBanner /><TodayPage /></>} />
+          <Route path="/" element={<Home />} />
           <Route path="/stats" element={<StatsPage />}>
             <Route index element={<OverallTab />} />
             <Route path="fitness" element={<FitnessTab />} />

@@ -1,0 +1,355 @@
+html:has(.desk-view) {
+  color-scheme: dark;
+  --base: #11151d;
+  --panel: #1b202a;
+  --hover: #252d39;
+  --rule: #2d3543;
+  --ink: #f4f6fa;
+  --muted: #afb9c8;
+  --gold: #ffcf67;
+  --mint: #77e0c0;
+  --sky: #8bcfff;
+  --pad: clamp(0.875rem, 4.5vw, 1.3125rem);
+  --core: clamp(2.875rem, 6.9vh, 3.875rem);
+  --small: clamp(2.1875rem, 5.15vh, 3.0625rem);
+  font: clamp(16px, min(3.85vw, 1.85vh), 44px)/1.35 "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: #0b0e15;
+  color: var(--ink);
+}
+.desk-view * { box-sizing: border-box }
+.desk-view [hidden] { display: none !important }
+.desk-view, .desk-view h1, .desk-view h2, .desk-view p { margin: 0 }
+.desk-view { min-width: 0 }
+.desk-view button, .desk-view input { font: inherit; color: inherit; margin: 0 }
+.desk-view button { cursor: pointer; background: none; padding: 0; border: 0; border-radius: 0.4375rem; touch-action: manipulation }
+.desk-view button:hover { background-color: var(--hover) }
+.desk-view button:disabled { cursor: default; opacity: .45; background: none }
+.desk-view :focus-visible { outline: 2px solid var(--sky); outline-offset: -2px }
+.desk-view svg { display: block; flex-shrink: 0 }
+.desk-view .icon { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.desk-view .line, .desk-view .bar, .desk-view .row, .desk-view .target, .desk-view .tool, .desk-view .label, .desk-view .group, .desk-view .counter, .desk-view .step, .desk-view .done-head, .desk-view .edit, .desk-view .foot {
+  display: flex; align-items: center; gap: 0.5625rem;
+}
+.desk-view .bar, .desk-view .group, .desk-view .done-head, .desk-view .edit, .desk-view .foot { justify-content: space-between }
+.desk-view .tool { padding: 0.375rem 0.5rem; color: var(--muted); font-size: 0.8125rem; font-weight: 600; gap: 0.375rem }
+.desk-view .tool:hover, .desk-view .edit:hover { color: var(--ink) }
+.desk-view .tool .icon { width: 1rem; height: 1rem }
+.desk-view .wall { min-height: 100dvh; background: var(--base); display: flex; flex-direction: column }
+.desk-view .hero { position: relative; isolation: isolate; background: #161d2f; overflow: hidden }
+.desk-view .skyline { width: 100%; height: 100%; position: absolute; inset: 0; z-index: -2 }
+.desk-view .hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #121725 2%, #14192ae6 25%, #15192b66 55%, transparent 73%);
+}
+.desk-view .bar { padding: 0.625rem var(--pad) 0 }
+.desk-view .brand { display: flex; align-items: center; gap: 0.4375rem; font-weight: 700; letter-spacing: .06em; font-size: 0.8125rem }
+.desk-view .brand b { color: var(--gold); font-weight: 600 }
+.desk-view .brand svg { width: 1.4375rem }
+.desk-view #settings { margin-right: -0.375rem; padding: 0.4375rem; background: #171d30aa; color: var(--ink) }
+.desk-view .quick { display: flex; gap: 0.5rem; align-items: center }
+.desk-view #quickAdd { background: #1c3049; color: #c9e9ff; border: 1px solid #507091 }
+.desk-view #quickAdd:hover { background: #2d4666 }
+.desk-view #once .label, .desk-view #once .tool, .desk-view #openTasks .check { color: var(--sky); border-color: currentColor }
+.desk-view #openTasks .tool { white-space: nowrap; padding-inline: 0; flex-shrink: 0 }
+.desk-view #openTasks .target:hover .check { background: #8bcfff25 }
+.desk-view #openTasks .row { background: #192535 }
+.desk-view #openTasks .row:hover { background: #1e2e42 }
+.desk-view #openTasks .tool .icon { width: 0.85rem }
+.desk-view #openTasks .tool:hover { color: white }
+.desk-view .when { display: grid; grid-template-columns: 1fr; gap: 0.625rem }
+.desk-view .when label, .desk-view .when input { min-width: 0 }
+.desk-view #settings:hover { background: #2b3245 }
+.desk-view .intro { padding: 0 var(--pad) clamp(0.75rem, 2vh, 1.375rem) }
+.desk-view h1 { font-weight: 650; font-size: clamp(1.8125rem, 4.4vh, 2.4375rem); line-height: 1.13; letter-spacing: -.04em }
+.desk-view #date { margin-top: 0.25rem; color: #d1d6e4; font-size: 0.875rem }
+.desk-view main { flex: 1; display: flex; flex-direction: column; padding: 0 var(--pad) 0.75rem }
+.desk-view .group { min-height: clamp(2.375rem, 5.9vh, 3.4375rem); padding: 0.25rem 0 }
+.desk-view h2, .desk-view .caps { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .11em }
+.desk-view .label { gap: 0.5rem; color: var(--gold) }
+.desk-view .count { color: var(--muted); font-size: 0.8125rem; font-weight: 550; letter-spacing: 0 }
+.desk-view #reminders .label, .desk-view #add { color: var(--mint) }
+.desk-view #add { margin-right: -0.4375rem }
+.desk-view .card { border: 1px solid var(--rule); background: var(--panel); border-radius: 0.875rem; overflow: hidden }
+.desk-view .card:empty { display: none }
+.desk-view .row { padding: 0 0.75rem 0 0.375rem; min-height: var(--small); gap: 0.25rem; position: relative }
+.desk-view .row + .row::before { content: ""; position: absolute; inset: 0 0.8125rem auto; height: 1px; background: var(--rule) }
+.desk-view .row:hover { background-color: #1e2530 }
+.desk-view .target { flex: 1; align-self: stretch; min-width: 0; padding: 0.375rem; padding-right: 0; text-align: left; font-weight: 500; gap: 0.75rem; overflow-wrap: anywhere }
+.desk-view .target:hover { background: transparent }
+.desk-view .check { width: 1.0625rem; height: 1.0625rem; border: 1.5px solid #94a1b5; border-radius: 0.3125rem; flex: none }
+.desk-view .target:hover .check { border-color: var(--mint); background: #77e0c01a }
+.desk-view #primary .row { min-height: var(--core) }
+.desk-view #primary .target { font-size: 1.06rem; font-weight: 600; letter-spacing: -.015em }
+.desk-view #primary .check { border-radius: 100%; border: 2px solid var(--gold); width: 1.3125rem; height: 1.3125rem }
+.desk-view #primary .target:hover .check { background: #ffcf6730; box-shadow: inset 0 0 0 0.1875rem var(--panel) }
+.desk-view .hint { font-size: 0.75rem; font-weight: 500; color: var(--muted); flex: none }
+.desk-view .water > .icon { color: var(--sky); width: 1.0625rem; height: 1.25rem }
+.desk-view .water { padding: 0.3125rem 0.5625rem 0.3125rem 0.75rem; gap: 0.75rem; min-height: calc(var(--small) + 0.625rem) }
+.desk-view .water-name { flex: 1; min-width: 3.125rem; font-weight: 500 }
+.desk-view .track { background: #344457; height: 0.25rem; margin-top: 0.375rem; border-radius: 0.25rem; overflow: hidden; max-width: 16rem }
+.desk-view .track i { display: block; background: var(--sky); height: 100%; border-radius: inherit }
+.desk-view .counter { gap: 0.375rem; color: #d4e7f6; font-size: 0.8125rem; font-weight: 600 }
+.desk-view .step { width: 2rem; height: 2rem; justify-content: center; background: #2b3544; color: var(--sky); border-radius: 0.5625rem }
+.desk-view .step:hover { background: #38495e }
+.desk-view .counter span { min-width: 3.375rem; text-align: center }
+.desk-view #finished { margin-top: clamp(0.625rem, 1.9vh, 1.25rem); border-top: 1px solid var(--rule); padding-top: 0.25rem }
+.desk-view .done-head { min-height: 2.4375rem; gap: 0.25rem }
+.desk-view #toggleDone { margin-left: -0.3125rem; padding: 0.4375rem 0.3125rem; font-size: 0.875rem }
+.desk-view #toggleDone .icon { width: 0.875rem; transition: transform .15s }
+.desk-view #toggleDone[aria-expanded="true"] .icon { transform: rotate(90deg) }
+.desk-view #latest { display: flex; align-items: center; min-width: 0; gap: 0.25rem; font-size: 0.8125rem; color: var(--muted) }
+.desk-view #toggleDone { flex: none }
+.desk-view #latest span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
+.desk-view .undo { color: var(--sky); font-weight: 600; font-size: 0.8125rem; padding: 0.4375rem }
+.desk-view .done { padding: 2px 0.375rem 2px 0.75rem; gap: 0.625rem; color: #c1cbd8; font-size: 0.875rem }
+.desk-view .done > span { flex: 1; overflow-wrap: anywhere }
+.desk-view .done .icon { color: var(--mint) }
+.desk-view .status { padding: 0.625rem 0.75rem; font-size: 0.875rem; color: var(--mint) }
+.desk-view .foot { padding: 0.5625rem 0 0; color: #99a6b9; font-size: 0.75rem; flex-wrap: wrap; margin-top: auto }
+@media (max-width: 345px) {
+  html:has(.desk-view) { --pad: 11px }
+  .desk-view .row { padding-right: 7px }
+  .desk-view .target, .desk-view .water { gap: 8px }
+  .desk-view #primary .target { font-size: 16px }
+  .desk-view .counter { gap: 2px }
+  .desk-view .tool { font-size: 12px }
+  .desk-view .label { gap: 5px }
+  .desk-view .caps, .desk-view h2 { letter-spacing: .07em; font-size: 11px }
+}
+@media (max-height: 740px) {
+  .desk-view .bar { padding-top: 4px }
+  .desk-view .intro { padding-bottom: 9px }
+  .desk-view #date { margin: 1px 0 0; font-size: 13px }
+  .desk-view .group { min-height: 35px; padding: 2px 0 }
+  .desk-view .foot { padding-top: 3px }
+  .desk-view #finished { margin-top: 7px }
+}
+@media (max-height: 640px) {
+  html:has(.desk-view) { --core: 40px; --small: 33px }
+  .desk-view .intro { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap }
+  .desk-view h1 { font-size: 24px }
+  .desk-view #date { font-size: 12px }
+  .desk-view .skyline { opacity: .65 }
+}
+.desk-view dialog { color: var(--ink); background: #1a202c; width: min(94vw, max(380px, 22rem)); border-radius: 1.125rem; padding: 1.125rem; border: 1px solid #374152; max-height: 94dvh; overflow: auto }
+.desk-view dialog::backdrop { background: #05070dd6 }
+.desk-view dialog .bar { margin-bottom: 0.25rem; padding: 0 }
+.desk-view dialog > fieldset { margin-top: 0 }
+.desk-view dialog h2 { text-transform: none; font-size: 1.25rem; letter-spacing: -.02em }
+.desk-view dialog p, .desk-view .sub { color: var(--muted); font-size: max(14px, 0.875rem); line-height: 1.5 }
+.desk-view dialog p { margin-bottom: 0.75rem }
+.desk-view dialog .task-hint { margin: 0.625rem 0 0 }
+.desk-view dialog label { display: block; margin-top: 0.75rem; font-size: max(14px, 0.875rem); font-weight: 600 }
+.desk-view input:not([type=checkbox]) { font-size: max(16px, 1rem); background: var(--base); border: 1px solid #404a60; width: 100%; padding: 0.5625rem; border-radius: 0.5rem; margin: 0.375rem 0 0 }
+.desk-view .edit { width: 100%; text-align: left; font-size: 0.9375rem; min-height: 2.5625rem; padding: 0.5rem; gap: 0.375rem; overflow-wrap: anywhere }
+.desk-view .edit .sub { font-size: max(12px, 0.75rem); margin-left: auto; flex: none }
+.desk-view .edit .icon { color: var(--muted); width: 1rem }
+.desk-view .action { background: #343d50; width: 100%; font-size: max(14px, 0.875rem); font-weight: 600; padding: 0.625rem; margin-top: 0.75rem; border-radius: 0.5625rem }
+.desk-view .action:hover { background: #414c63 }
+.desk-view .save, .desk-view .save:hover { background: var(--gold); color: #191816 }
+.desk-view .save:hover { filter: brightness(1.07) }
+.desk-view .danger { color: #ffb39d; background: transparent }
+.desk-view fieldset { margin: 0.875rem 0 0; border: 0; padding: 0; min-width: 0 }
+.desk-view legend { padding: 0; font-size: max(14px, 0.875rem); font-weight: 600 }
+.desk-view #days { display: grid; grid-template-columns: repeat(7,1fr); gap: 0.25rem }
+.desk-view #days label { position: relative; margin: 0.4375rem 0; cursor: pointer }
+.desk-view #days input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer }
+.desk-view #days span { text-align: center; display: block; background: #2d3544; padding: 0.625rem 0; color: var(--muted); border-radius: 0.4375rem; font-size: max(12px, 0.8125rem) }
+.desk-view #days input:checked + span { color: #12211d; background: var(--mint); font-weight: 700 }
+.desk-view #days input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 1px }
+.desk-view .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.desk-view.compact { --core: clamp(2.5rem, 5.5vh, 3.125rem); --small: clamp(2rem, 4.45vh, 2.75rem) }
+.desk-view.compact .group { min-height: 2.1875rem; padding: 2px 0 }
+.desk-view.compact .intro { padding-bottom: 0.5rem }
+.desk-view.compact h1 { font-size: 1.6875rem }
+.desk-view.compact .row:not(.water) .target { padding-block: 0.25rem }
+.desk-view.compact .details { padding-block: 0.375rem }
+@media (max-height: 750px) {
+  .desk-view.compact .intro { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap }
+  .desk-view.compact h1 { font-size: 24px }
+  .desk-view.compact #date { font-size: 12px }
+  .desk-view.compact .skyline { opacity: .65 }
+}
+.desk-view #small { margin-right: -0.375rem }
+.desk-view #small[aria-pressed="true"] { color: var(--gold); background: #393126 }
+.desk-view .details { color: #f1d69e; padding: 0.5625rem 0 0.5625rem 0.4375rem; font-size: 0.8125rem; gap: 0.1875rem; flex: none }
+.desk-view .details .icon { width: 0.875rem }
+.desk-view #tasks .hint { max-width: 34%; font-size: 0.6875rem; text-align: right }
+@media (max-width: 345px) { .desk-view .details { font-size: 12px } }
+@media (max-height: 590px) and (max-aspect-ratio: 7/10) {
+  html:has(.desk-view) { --small: 31px }
+  .desk-view .row .target { padding-block: 4px }
+  .desk-view main { padding-bottom: 3px }
+  .desk-view .done-head { min-height: 34px }
+}
+@media (min-width: 400px) and (min-aspect-ratio: 7/10) {
+  html:has(.desk-view) {
+    font-size: clamp(14px, min(2.48vw, 2.42vh), 44px);
+    --pad: clamp(0.875rem, 3.4vw, 2.4rem);
+    --banner: clamp(4.5rem, 20vh, 29vw);
+    --gap: clamp(0.5rem, 1.35vmin, 0.875rem);
+  }
+  .desk-view, .desk-view.compact {
+    --core: clamp(4.25rem, 14vh, 7.5rem);
+    --small: clamp(3rem, 8.15vh, 4.75rem);
+  }
+  .desk-view .hero {
+    display: flex; flex-direction: column; justify-content: space-between;
+    min-height: var(--banner); background: linear-gradient(110deg, #121827, #262949);
+  }
+  .desk-view .skyline {
+    left: auto; width: min(100%, calc(3.65 * var(--banner))); opacity: 1;
+    mask-image: linear-gradient(90deg, transparent, black 56%);
+  }
+  .desk-view .hero::before { background: linear-gradient(95deg, #131827 0%, transparent 60%) }
+  .desk-view .hero .bar { padding-top: clamp(0.3rem, 1.7vh, 1.5rem) }
+  .desk-view .hero .intro, .desk-view.compact .hero .intro { display: block; padding: 0 var(--pad) clamp(0.5rem, 2.5vh, 2rem) }
+  .desk-view .hero h1, .desk-view.compact .hero h1 { font-size: clamp(1.7rem, 6vh, 3rem) }
+  .desk-view .hero #date, .desk-view.compact .hero #date { font-size: 0.93rem; margin-top: 0.12rem }
+  .desk-view main { padding-bottom: 0.5rem }
+  .desk-view main .group, .desk-view.compact main .group { min-height: clamp(2.5rem, 7.4vh, 4.4rem); padding: 0 }
+  .desk-view .label h2 { font-size: 0.81rem }
+  .desk-view .count, .desk-view .group .tool { font-size: 0.88rem }
+  .desk-view .card { display: grid; gap: var(--gap); border: none; background: none; border-radius: 0; overflow: visible }
+  .desk-view #habits { grid-template-columns: repeat(auto-fit, minmax(28%, 1fr)) }
+  .desk-view #openTasks, .desk-view #tasks, .desk-view #done { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .desk-view #openTasks .row:only-child { grid-column: 1 / -1 }
+  .desk-view .row, .desk-view .status { background: var(--panel); border: 1px solid var(--rule); border-radius: 0.8rem; min-width: 0 }
+  .desk-view .row + .row::before { content: none }
+  .desk-view .row { padding: 0 0.9rem 0 0.55rem }
+  .desk-view .row .target { gap: 0.7rem; font-size: 1.05rem }
+  .desk-view #primary .row { display: grid; grid-template-rows: 1fr 1fr; gap: 0; padding: 0; overflow: hidden }
+  .desk-view #primary .target { padding: 0.75rem 0.7rem 0 0.95rem; font-size: 1.12rem; gap: 0.6rem; align-items: flex-end }
+  .desk-view #primary .target span { line-height: 1.2 }
+  .desk-view #primary .check { width: 1.25rem; height: 1.25rem }
+  .desk-view #primary .details {
+    align-self: stretch; align-items: flex-start; justify-content: space-between;
+    padding: 0.42rem 0.8rem 0.55rem 2.8rem; font-size: 0.91rem; gap: 0;
+  }
+  .desk-view #primary .details .icon { width: 1.1rem; height: 1.2rem }
+  .desk-view .water { min-height: var(--small); padding: 0 0.7rem 0 0.95rem; gap: 0.7rem }
+  .desk-view .water-name { font-size: 1.05rem }
+  .desk-view .track { margin-top: 0.25rem; max-width: 95% }
+  .desk-view .counter span { min-width: 2.9rem }
+  .desk-view .counter { font-size: 0.88rem; gap: 0.2rem }
+  .desk-view .step { width: 2.2rem; height: 2.2rem }
+  .desk-view #tasks .hint { font-size: 0.75rem }
+  .desk-view .status { grid-column: 1 / -1; min-height: var(--small) }
+  .desk-view #finished { margin-top: 0.5rem; padding-top: 0 }
+  .desk-view .done-head { min-height: 2.1rem }
+  .desk-view .done { min-height: 2.5rem; padding: 0 0.6rem }
+  .desk-view .foot { padding-top: 0.45rem }
+  .desk-view.compact #tasks { gap: 0.4rem }
+  .desk-view.compact #tasks .row { min-height: clamp(2.65rem, 6.1vh, 3.6rem) }
+}
+@media (min-width: 400px) and (max-width: 610px) and (min-aspect-ratio: 7/10) {
+  .desk-view .hero #date { font-size: 0.9rem }
+  .desk-view #primary .target { padding-left: 0.55rem; gap: 0.4rem; font-size: 1rem }
+  .desk-view #primary .details { padding-left: 2.2rem }
+  .desk-view .row { padding: 0 0.5rem 0 0.2rem }
+  .desk-view .water { padding-left: 0.55rem; gap: 0.4rem }
+  .desk-view .row .target, .desk-view .water-name { font-size: 1rem }
+}
+@media (min-width: 400px) and (max-height: 540px) {
+  .desk-view, .desk-view.compact {
+    --core: clamp(3.8rem, 12.5vh, 4.8rem);
+    --small: clamp(2.45rem, 7.95vh, 3rem);
+    --gap: 0.4rem;
+  }
+  .desk-view .hero .intro, .desk-view.compact .hero .intro { display: flex; gap: 0.75rem; align-items: baseline; padding-bottom: 0.55rem }
+  .desk-view .hero .bar { padding-top: 0.2rem }
+  .desk-view .hero .skyline { opacity: 0.9 }
+  .desk-view main .group, .desk-view.compact main .group { min-height: 2.25rem }
+  .desk-view #primary .target { padding-top: 0.4rem }
+  .desk-view #primary .details { padding-block: 0.25rem }
+  .desk-view .step { height: 2rem; width: 2rem }
+  .desk-view .row .target { padding-block: 0.25rem }
+  .desk-view.compact #tasks .row { min-height: var(--small) }
+  .desk-view #finished { margin-top: 0.3rem }
+  .desk-view main { padding-bottom: 0.15rem }
+  .desk-view .foot { padding-top: 0.1rem }
+}
+@media (min-width: 400px) and (max-width: 479px) and (min-aspect-ratio: 7/10) {
+  html:has(.desk-view) { font-size: 13px; --pad: 0.7rem }
+  .desk-view #primary .target { gap: 0.35rem; padding-inline: 0.38rem }
+  .desk-view #primary .details { padding-left: 1.98rem }
+  .desk-view .water { padding: 0 0.35rem; gap: 0.3rem }
+  .desk-view .water-name { min-width: 0 }
+  .desk-view .counter { gap: 0 }
+  .desk-view .step { width: 2rem; height: 2rem }
+  .desk-view #tasks .hint { font-size: 0.8rem; max-width: 44% }
+}
+@media (min-width: 400px) and (max-height: 469px) {
+  .desk-view, .desk-view.compact { --banner: 4rem; --core: 3.85rem; --small: 2.45rem; --gap: 0.35rem }
+  .desk-view .hero .intro, .desk-view.compact .hero .intro { padding-bottom: 0.2rem }
+  .desk-view .hero h1, .desk-view.compact .hero h1 { font-size: 1.5rem }
+  .desk-view .hero .bar { padding-top: 0 }
+  .desk-view .hero .skyline { width: 50%; opacity: 0.75 }
+  .desk-view #settings { padding: 0.3rem }
+  .desk-view main .group, .desk-view.compact main .group { min-height: 2.1rem }
+  .desk-view #toggleDone, .desk-view .undo { padding-block: 0.3rem }
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 2/1) {
+  .desk-view #tasks, .desk-view #done { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .desk-view #tasks .row { min-height: max(3rem, 16.5vh) }
+}
+@media (min-width: 400px) and (min-aspect-ratio: 7/10) {
+  .desk-view.with-tasks { --banner: max(4rem, 17vh); --core: max(3.9rem, 12vh) }
+  .desk-view.with-tasks main .group { min-height: max(2.1rem, 6vh) }
+  .desk-view.with-tasks #openTasks { gap: 0.4rem }
+  .desk-view.with-tasks #openTasks .row { min-height: max(2.5rem, 6.7vh) }
+  .desk-view.with-tasks .hero .intro { padding-bottom: 1.2vh }
+  .desk-view.with-tasks #openTasks .target { gap: 0.5rem }
+  .desk-view.with-tasks #openTasks .tool { gap: 0.15rem }
+}
+@media (min-width: 400px) and (max-height: 540px) {
+  .desk-view.with-tasks { --banner: 4rem; --core: 3.85rem }
+  .desk-view.with-tasks .hero .intro { padding-bottom: 0.2rem }
+  .desk-view.with-tasks #openTasks .target { padding-block: 0.15rem }
+  .desk-view.with-tasks #openTasks .row, .desk-view.with-tasks #tasks .row { min-height: 2.4rem }
+  .desk-view.with-tasks .hero h1 { font-size: 1.55rem }
+  .desk-view.with-tasks #openTasks .row { padding-right: 0.35rem }
+}
+@media (max-width: 399px) and (max-height: 750px) {
+  .desk-view.with-tasks { --small: 1.93rem; --core: 2.3rem }
+  .desk-view.with-tasks .group { min-height: 2rem; padding: 0 }
+}
+@media (max-width: 399px) and (max-height: 680px) {
+  .desk-view.with-tasks { --small: 1.81rem; --core: 2.1rem }
+  .desk-view.with-tasks .details { padding-block: 0.25rem }
+}
+@media (min-width: 400px) and (max-height: 440px) {
+  .desk-view.with-tasks #tasks .row, .desk-view.with-tasks #openTasks .row { min-height: 2.15rem }
+  .desk-view.with-tasks #openTasks .target { font-size: 0.94rem }
+  .desk-view.with-tasks main .group { min-height: 1.9rem }
+}
+@media (min-width: 400px) and (min-aspect-ratio: 7/10) and (min-height: 541px) {
+  .desk-view.with-tasks:not(:has(#openTasks .row:nth-child(3))) { --banner: 19vh; --core: 13vh }
+  .desk-view.with-tasks:not(:has(#openTasks .row:nth-child(3))) main .group { min-height: 6.8vh }
+}
+
+.app-shell:has(.desk-view) { padding: 0 }
+.desk-view {
+  font: 1rem/1.35 "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--base);
+}
+.desk-view .skyline { object-fit: cover; object-position: right center }
+.desk-view .when { grid-template-columns: 1.35fr 1fr }
+.desk-view .issue { color: #ffbfaa; font-size: 0.875rem; padding: 0.5rem; overflow-wrap: anywhere }
+.desk-view .issue .tool { display: inline-flex; color: var(--sky) }
+.desk-view .tool:disabled { opacity: .65 }
+.desk-view .foot a { color: var(--sky) }
+.desk-view .foot { gap: .4rem }
+.desk-view .card:empty { display: none }
+.desk-view .row button:disabled { opacity: 1 }
+.desk-view .row .step:disabled { opacity: .45 }
+.desk-view .details { white-space: nowrap }
+.desk-view .action:disabled { background: #535862; color: white }
+.desk-view .edit span:first-child { min-width: 0 }
+.desk-view .status { flex-wrap: wrap }
+.desk-view dialog p { overflow-wrap: anywhere }
+@media (max-width: 375px) { .desk-view .when { grid-template-columns: 1fr } }

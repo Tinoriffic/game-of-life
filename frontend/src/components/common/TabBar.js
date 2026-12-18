@@ -14,6 +14,7 @@ const HIDDEN_ON = ['/login', '/auth/callback', '/user-setup'];
 /** The simplified top-level nav: Today · Stats · Challenges · Profile. */
 const TabBar = () => {
     const location = useLocation();
+    if (location.pathname === '/' && new URLSearchParams(location.search).has('desk')) return null;
     if (HIDDEN_ON.some((path) => location.pathname.startsWith(path))) return null;
 
     return (

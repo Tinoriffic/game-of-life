@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { habitService } from '../../services/habitService';
+import { notifyChange } from '../../services/deskService';
 import { useFeedback } from '../feedback/FeedbackContext';
 import WorkoutLogger from './WorkoutLogger';
 import ProgramBuilder from './ProgramBuilder';
@@ -14,6 +15,7 @@ const WorkoutLogPage = () => {
     const [searchParams] = useSearchParams();
     const sessionDate = searchParams.get('date');   // YYYY-MM-DD when logging for a past day
     const navigate = useNavigate();
+    const destination = searchParams.has('desk') ? '/?desk=1' : '/';
     const { celebrateLogResult, pushToast } = useFeedback();
     const [habit, setHabit] = useState(null);
     const [error, setError] = useState(null);
@@ -39,12 +41,11 @@ const WorkoutLogPage = () => {
         } else {
             pushToast({ kind: 'daycomplete', text: 'Workout logged 💪' });
         }
-        // Return to Today so the button doesn't sit on "Logging…"; the celebration
-        // overlay/toast is app-level and persists across the navigation.
-        navigate('/');
+        notifyChange();
+        navigate(destination);
     };
 
-    const close = () => navigate('/');
+    const close = () => navigate(destination);
 
     if (error) {
         return (

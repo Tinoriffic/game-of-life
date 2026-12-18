@@ -12,6 +12,8 @@ import { Native } from '../../native/nativeBridge';
 import { useForegroundRefresh } from '../../hooks/useForegroundRefresh';
 import FocusStrip from '../focus/FocusStrip';
 import IntroCoach from '../common/IntroCoach';
+import DeskLauncher from '../desk/DeskLauncher';
+import { notifyChange, watchChanges } from '../../services/deskService';
 import './TodayPage.css';
 
 /**
@@ -67,6 +69,8 @@ const TodayPage = () => {
         window.addEventListener('online', onOnline);
         return () => window.removeEventListener('online', onOnline);
     }, [syncAndLoad]);
+
+    useEffect(() => watchChanges(load), [load]);
 
     // Re-sync whenever the app returns to the foreground so a resumed webview is
     // never showing yesterday's (or a half-loaded) state.
@@ -189,6 +193,7 @@ const TodayPage = () => {
 
         try {
             const result = await habitService.logHabit(habit.id, body);
+            notifyChange();
             applyLogResult(habit, result);
             // Backfill changes a past day, so the current week's count/streak and
             // day-completion can't be derived from an optimistic +1 (e.g. yesterday
@@ -215,6 +220,7 @@ const TodayPage = () => {
             : { completed_today: false, today_log: null });
         try {
             const result = await habitService.deleteLog(habit.id, targetDate);
+            notifyChange();
             if (!isBackfill && result.day) {
                 setToday((current) => current && ({
                     ...current,
@@ -244,6 +250,7 @@ const TodayPage = () => {
         if (isDone(habit)) {
             try {
                 await habitService.updateLog(habit.id, targetDate, payload);
+                notifyChange();
                 pushToast({ kind: 'daycomplete', text: 'Details saved', duration: 2000 });
                 load();
             } catch (err) {
@@ -289,6 +296,7 @@ const TodayPage = () => {
                         <h1 className="today-title">TODAY</h1>
                         <div className="today-date">{dateLabel}</div>
                     </div>
+                    <DeskLauncher />
                     <div className="today-identity">
                         <Link to="/profile" className="level-chip">LVL {player.level}</Link>
                         <div className="day-ring" title={`${day.completed} of ${day.scheduled} habits`}>

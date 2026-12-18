@@ -7,6 +7,7 @@ from .oauth2_config import OAuth2Config
 from .cors import setup_cors
 from .routers import oauth2_router, user_router, activity_router, skill_router, workout_router, challenge_router, admin_router, habit_router, focus_router, strava_router
 from . import models
+from .routers import desk_router
 from .database import engine, SessionLocal
 
 models.Base.metadata.create_all(bind=engine)
@@ -22,6 +23,7 @@ def _bootstrap():
     """Idempotent startup migration + seed for the v1.0.0 habit overhaul."""
     from sqlalchemy import text
     with engine.connect() as conn:
+        conn.execute(text("ALTER TABLE desk_items ENABLE ROW LEVEL SECURITY"))
         conn.execute(text(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS player_xp INTEGER NOT NULL DEFAULT 0"
         ))
@@ -107,6 +109,7 @@ app.include_router(workout_router.router)
 app.include_router(challenge_router.router)
 app.include_router(admin_router.router)
 app.include_router(habit_router.router)
+app.include_router(desk_router.router)
 app.include_router(focus_router.router)
 app.include_router(strava_router.router)
 

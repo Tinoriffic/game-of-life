@@ -7,3 +7,4 @@ from .system_settings_model import *
 from .habit_model import *
 from .focus_model import *
 from .strava_model import *
+from .desk_model import DeskItem

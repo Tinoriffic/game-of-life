@@ -1,0 +1,49 @@
+.desk-launcher {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    border-radius: 10px;
+    border: 1px solid #ffd70066;
+    background: #ffce580e;
+    color: #ffda66;
+}
+.desk-launcher button, .desk-launcher a {
+    display: block;
+    padding: 9px 10px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    font: 600 14px/1.2 "Segoe UI", sans-serif;
+    text-decoration: none;
+    text-align: left;
+    cursor: pointer;
+    color: inherit;
+}
+.desk-launcher > button + button { border-left: 1px solid #ffd70044; border-radius: 0 9px 9px 0 }
+.desk-launcher button:hover, .desk-launcher a:hover { background: #ffffff12 }
+.desk-options {
+    position: absolute;
+    z-index: 8;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(216px, 80vw);
+    border: 1px solid #444e63;
+    border-radius: 14px;
+    padding: 6px;
+    background: #1d2331;
+    color: #f4f6fa;
+    box-shadow: 0 14px 36px #0009;
+}
+.desk-options button { width: 100% }
+.desk-options p { font: 14px system-ui; margin: 8px }
+.today-title-row:has(.desk-launcher) { flex-wrap: wrap; gap: 6px }
+@media (max-width: 440px) {
+    .desk-launcher > button, .desk-launcher > a { padding: 8px 6px; font-size: 13px }
+    .today-title-row:has(.desk-launcher) .today-identity { gap: 6px }
+    .today-title-row:has(.desk-launcher) .level-chip { font-size: 11px; padding: 5px 7px }
+}
+@media (max-width: 355px) {
+    .desk-launcher { order: 3 }
+    .desk-options { left: 0; transform: none }
+}

@@ -19,7 +19,7 @@ const minutesToHMS = (totalMin) => {
  * The bottom sheet for optional detail. Checkmark first - detail is a bonus
  * for people who want richer stats (and bonus XP).
  */
-const DetailSheet = ({ habit, existingLog, focusCategory, startWithTimer = false, onSubmit, onClose }) => {
+const DetailSheet = ({ habit, existingLog, focusCategory, startWithTimer = false, onSubmit, onClose, error }) => {
     const navigate = useNavigate();
     const kind = habit.detail_kind;
     const editing = Boolean(existingLog);
@@ -71,6 +71,7 @@ const DetailSheet = ({ habit, existingLog, focusCategory, startWithTimer = false
                     <span className="sheet-subtitle">{editing ? 'Edit details' : 'Log with detail (+bonus XP)'}</span>
                 </h3>
 
+                {error && <p role="alert">{error}</p>}
                 {focusCategory && (
                     <div className="sheet-focus-warning">
                         ⚡ You already have {Math.round(focusCategory.today_minutes)} min of focus
